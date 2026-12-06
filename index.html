@@ -1,0 +1,53 @@
+<!doctype html>
+<!--
+  Reece HQ video player.
+  YouTube won't play videos embedded straight into a Chrome extension page (Error 153: no referrer).
+  This page lives on a normal website (GitHub Pages), so YouTube sees a real address; the dashboard
+  loads it in a frame as  https://<you>.github.io/reece-hq-player/?v=VIDEO_ID
+  It only ever shows the YouTube video whose 11-character ID is in ?v=, and reports playback
+  errors (e.g. "embedding disabled") back to the dashboard.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Reece HQ player</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+    p { color: #888; font: 14px system-ui, sans-serif; text-align: center; margin-top: 40vh; }
+  </style>
+</head>
+<body>
+<script>
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var vid = q.get('v') || '';
+    if (!/^[\w-]{11}$/.test(vid)) { document.body.innerHTML = '<p>No video selected.</p>'; return; }
+    var autoplay = q.get('autoplay') === '0' ? 0 : 1;
+
+    var f = document.createElement('iframe');
+    f.src = 'https://www.youtube-nocookie.com/embed/' + vid + '?autoplay=' + autoplay +
+      '&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
+    f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    f.allowFullscreen = true;
+    f.referrerPolicy = 'strict-origin-when-cross-origin';
+    f.title = 'YouTube video';
+    document.body.appendChild(f);
+
+    // Ask the YouTube player to report events, then pass errors up to the dashboard.
+    f.addEventListener('load', function () {
+      f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
+    });
+    window.addEventListener('message', function (e) {
+      if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin)) return;
+      var d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (_) { return; }
+      if (d && d.event === 'onError' && window.parent !== window) {
+        window.parent.postMessage({ rhqPlayer: 'error', vid: vid, code: +d.info }, '*');
+      }
+    });
+  })();
+</script>
+</body>
+</html>
