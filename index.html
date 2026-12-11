@@ -5,7 +5,8 @@
   This page lives on a normal website (GitHub Pages), so YouTube sees a real address; the dashboard
   loads it in a frame as  https://<you>.github.io/reece-hq-player/?v=VIDEO_ID
   It only ever shows the YouTube video whose 11-character ID is in ?v=, and reports playback
-  errors (e.g. "embedding disabled") back to the dashboard.
+  errors (e.g. "embedding disabled") back to the dashboard. With &api=1 (the DJ decks) it also relays
+  player commands down and the player's state back up.
 -->
 <html lang="en">
 <head>
@@ -40,12 +41,20 @@
     f.addEventListener('load', function () {
       f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
     });
+    // ?api=1 (the dashboard's DJ decks): pass player commands down (play, pause, seek, volume, speed) and the
+    // player's state back up. Only the YouTube player API's own commands are passed on.
+    var api = q.get('api') === '1';
+    var CMDS = /^(playVideo|pauseVideo|stopVideo|seekTo|setVolume|mute|unMute|setPlaybackRate|getAvailablePlaybackRates)$/;
     window.addEventListener('message', function (e) {
+      if (api && e.source === window.parent && e.data && typeof e.data.rhqCmd === 'string' && CMDS.test(e.data.rhqCmd)) {
+        f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: e.data.rhqCmd, args: Array.isArray(e.data.args) ? e.data.args : [], id: 1, channel: 'widget' }), '*');
+        return;
+      }
       if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin)) return;
       var d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (_) { return; }
-      if (d && d.event === 'onError' && window.parent !== window) {
-        window.parent.postMessage({ rhqPlayer: 'error', vid: vid, code: +d.info }, '*');
-      }
+      if (window.parent === window || !d) return;
+      if (d.event === 'onError') window.parent.postMessage({ rhqPlayer: 'error', vid: vid, code: +d.info }, '*');
+      if (api) window.parent.postMessage({ rhqYT: d, vid: vid }, '*');
     });
   })();
 </script>
